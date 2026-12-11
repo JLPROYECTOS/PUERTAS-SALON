@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visor 3D puertas CJA</title>
+<meta name="claude:search" content="Visor 3D interactivo de tres puertas de un presupuesto de reformas: puerta de melamina con sistema push, puerta corredera de hierro con cristal templado y puerta corredera de aluminio con cristal y rieles. Se pueden rotar, acercar, abrir y cerrar, ver las tres juntas y ajustar ancho, alto y acabado. Parecido a un configurador o showroom virtual de puertas.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: showroom sereno, preciso, de obra bien hecha.
+   IDEA: el visor se comporta como la sala de exposición de un carpintero: una pared con hueco y la puerta montada.
+   PICTURE: la escena 3D grande arriba, girable; la puerta se abre al tocarla.
+   COLOUR and TYPE: blanco cálido, tinta casi negra, acento verde petróleo; Manrope.
+   LAYOUT: visor grande + panel de partidas a la derecha; en móvil se apila visor, partidas, controles. */
+:root{color-scheme:light dark;--bg:light-dark(#f6f4f0,#14161a);--ink:light-dark(#17191c,#eceae6);--mute:light-dark(#5d6168,#a4a8ae);--line:light-dark(#dcd8d0,#2c3036);--card:light-dark(#ffffff,#1c1f24);--acc:light-dark(#0f5e63,#4fb0b5);--accInk:light-dark(#ffffff,#0b1a1b);--stage:light-dark(#e9e6df,#1a1d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{padding:20px max(4vw,16px) 14px;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;max-width:1400px;margin:0 auto}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.1;margin:0;font-weight:700;text-wrap:balance}
+header p{margin:0;color:var(--mute);font-size:14px}
+</style>
+<header>
+  <h1>Presupuesto de puertas en 3D</h1>
+  <p>Reformas Integrales CJA · 3 partidas · 3.150 € sin IVA</p>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;padding:0 max(4vw,16px) 28px;max-width:1400px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.fig{position:relative;min-height:340px;height:min(72vh,720px);background:var(--stage);border-radius:14px;overflow:hidden;touch-action:none}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
+.hud{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}
+.hud>*{pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:999px;padding:4px;backdrop-filter:blur(6px)}
+.pill button{border:0;background:none;border-radius:999px;padding:0 14px;min-height:40px;font-size:14px;font-weight:600}
+.pill button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.go{background:var(--acc)!important;color:var(--accInk)!important}
+.tip{position:absolute;top:12px;left:12px;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--card) 80%,transparent);padding:6px 10px;border-radius:8px}
+.toast{position:absolute;top:56px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;padding:8px 14px;border-radius:999px;white-space:nowrap;max-width:92%;overflow:hidden;text-overflow:ellipsis}
+.dim{position:absolute;top:12px;right:12px;font-size:14px;font-weight:700;background:var(--card);border:1px solid var(--line);padding:6px 10px;border-radius:8px;white-space:nowrap}
+@media(max-width:600px){.fig{height:60vh}.tip{display:none}.pill button{padding:0 10px}}
+</style>
+<main>
+<section>
+  <div class="fig" id="fig">
+    <div class="wait" id="wait">Cargando el visor 3D…</div>
+    <div class="toast" id="toast" hidden></div>
+    <div class="tip">Arrastra para girar · rueda o pellizco para acercar · toca la puerta para abrirla</div>
+    <div class="dim" id="dim"></div>
+    <div class="hud">
+      <div class="pill" role="group" aria-label="Vistas">
+        <button data-v="front">Frente</button><button data-v="tq">3/4</button><button data-v="side">Lateral</button><button data-v="back">Detrás</button>
+      </div>
+      <div class="pill">
+        <button id="spin" aria-pressed="false">Auto-giro</button>
+        <button id="toggle2" class="go" hidden>Abrir hueco</button><button id="toggle" class="go">Abrir</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+aside{display:flex;flex-direction:column;gap:14px}
+.list{display:flex;flex-direction:column;gap:8px}
+.it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;text-align:left;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px}
+.it[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.it b{font-size:15px;line-height:1.3}
+.it span{grid-column:1;font-size:13px;color:var(--mute);line-height:1.4}
+.it em{grid-row:1/3;grid-column:2;font-style:normal;font-weight:700;white-space:nowrap;align-self:center}
+.tot{display:flex;justify-content:space-between;font-weight:700;padding:4px 2px;border-top:1px solid var(--line);padding-top:10px}
+.all{border:1px solid var(--line);background:var(--card);border-radius:12px;min-height:44px;font-weight:600}
+.all[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.box h2{font-size:15px;margin:0}
+label{display:grid;grid-template-columns:auto minmax(0,1fr) 4.5em;align-items:center;gap:10px;font-size:14px}
+label output{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+.sw{display:flex;gap:8px;flex-wrap:wrap}
+.sw button{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:none;border-radius:999px;padding:0 12px 0 6px;min-height:40px;font-size:14px}
+.sw button i{width:26px;height:26px;border-radius:50%;border:1px solid var(--line)}
+.sw button[aria-pressed=true]{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.link{background:none;border:0;color:var(--acc);font-weight:600;padding:0;min-height:32px;text-align:left;font-size:14px}
+.note{font-size:13px;color:var(--mute);margin:0}
+.warn{margin:0;font-size:14px;font-weight:600;color:var(--ink);background:light-dark(#e3efef,#173033);padding:10px 12px;border-radius:10px}
+#mode button{padding:0 16px;font-weight:600}
+</style>
+<aside>
+  <div class="sw" id="mode"><button data-m="casa" aria-pressed="false">Mi casa</button><button data-m="cat" aria-pressed="false">Catálogo de las 3</button></div>
+  <div class="box" id="casaBox">
+    <h2>Corredera de la escalera</h2>
+    <div class="sw" id="slide"><button data-s="fe" aria-pressed="false">Hierro · 1.100 €</button><button data-s="al" aria-pressed="false">Aluminio · 1.350 €</button></div>
+    <h2>La hoja se recoge hacia</h2>
+    <div class="sw" id="dir"><button data-d="der" aria-pressed="false">Derecha (sobre la melamina)</button><button data-d="izq" aria-pressed="false">Izquierda</button></div>
+    <label>Pared entre huecos <input type="range" id="sep" min="0.15" max="2" step="0.01"><output id="sepo"></output></label>
+    <p class="warn" id="warn" hidden></p>
+    <div class="tot"><span>Melamina + corredera</span><span id="combo"></span></div>
+  </div>
+  <div class="list" id="list"></div>
+  <div class="tot" id="totAll"><span>Total presupuesto</span><span>3.150,00 €</span></div>
+  <button class="all" id="all" aria-pressed="false">Ver las tres juntas</button>
+  <div class="box">
+    <h2 id="cfgT">Medidas</h2>
+    <label>Ancho <input type="range" id="w" min="0.6" max="2.2" step="0.01"><output id="wo"></output></label>
+    <label>Alto <input type="range" id="h" min="1.9" max="2.6" step="0.01"><output id="ho"></output></label>
+    <div id="finBox"><div class="sw" id="fin"></div>
+      <label style="margin-top:12px">Fondo <input type="range" id="fondo" min="0.8" max="4.5" step="0.05"><output id="fo"></output></label>
+      <label>Alto al fondo <input type="range" id="hb" min="0.5" max="2" step="0.01"><output id="hbo"></output></label>
+      <p class="note">Por dentro el techo baja con la escalera: 220 cm en la entrada y 100 cm al fondo. El fondo es orientativo.</p></div>
+    <div id="railBox"><div class="sw" id="rail"><button data-r="vista" aria-pressed="false">Riel en C visto (normal)</button><button data-r="emb" aria-pressed="false">Riel empotrado en techo</button></div><p class="note" id="rnote"></p></div>
+    <div id="guideBox"><div class="sw" id="guide"><button data-g="0" aria-pressed="false">Sin guía en suelo</button><button data-g="1" aria-pressed="false">Con riel en suelo</button></div><p class="note" id="gnote"></p></div>
+    <button class="link" id="reset">Volver a tus medidas</button>
+  </div>
+  <p class="note">Medidas de tu casa: melamina 90 × 220 cm y corredera 115 × 240 cm. El fondo del hueco es orientativo. Importes sin IVA.</p>
+</aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const DOORS=[
+ {id:'mel',n:'Melamina · hueco bajo escalera',d:'Dos hojas que abren hacia fuera, medidas especiales, cantos en los 4 lados, filetes en el marco y sistema push.',p:'700 €',w:.9,h:2.2},
+ {id:'fe',n:'Corredera de hierro y cristal',d:'Hoja de hierro con cristal templado, colgada de un riel en el techo. Nada en el suelo.',p:'1.100 €',w:1.15,h:2.4},
+ {id:'al',n:'Corredera de aluminio y cristal',d:'Perfil de aluminio con cristal templado, riel superior y sin guía vista en el suelo.',p:'1.350 €',w:1.15,h:2.4}
+];
+const FIN={blanco:{n:'Blanco',c:'#f3f1ec',e:'#dcd8cf'},roble:{n:'Roble',c:'#b98b5c',e:'#9c7246',g:1},gris:{n:'Gris',c:'#8b8c88',e:'#6f706c'},nogal:{n:'Nogal',c:'#5f3d28',e:'#4a2f1f',g:1}};
+const S={fondo:2.5,hb:1,casa:true,slide:'fe',dir:'der',sep:.35,rail:'vista',floor:false,sel:'mel',all:false,fin:'nogal',size:{},open:{mel:0,fe:0,al:0},cur:{mel:0,fe:0,al:0}};
+DOORS.forEach(d=>S.size[d.id]={w:d.w,h:d.h});
+const $=id=>document.getElementById(id);
+const fmt=v=>(v*100).toFixed(1).replace('.0','').replace('.',',');
+
+$('list').innerHTML=DOORS.map((d,i)=>`<button class="it" data-id="${d.id}" aria-pressed="false"><b>${i+1}. ${d.n}</b><em>${d.p}</em><span>${d.d}</span></button>`).join('');
+$('fin').innerHTML=Object.entries(FIN).map(([k,f])=>`<button data-f="${k}" aria-pressed="false"><i style="background:${f.c}"></i>${f.n}</button>`).join('');
+
+if(!window.THREE||!THREE.OrbitControls){$('wait').textContent='No se pudo cargar el motor 3D. Recarga la página.';}
+else{
+const fig=$('fig');
+const R=new THREE.WebGLRenderer({antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+fig.prepend(R.domElement);$('wait').remove();
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,1,.05,100);
+const ctl=new THREE.OrbitControls(cam,R.domElement);
+ctl.enableDamping=true;ctl.minDistance=1.2;ctl.maxDistance=16;ctl.maxPolarAngle=Math.PI/2-.03;ctl.autoRotateSpeed=1.2;
+
+scene.add(new THREE.HemisphereLight(0xffffff,0xb9b2a6,.75));
+const sun=new THREE.DirectionalLight(0xfff4e6,1.1);sun.position.set(4,7,6);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-3,near:1,far:30});sun.shadow.bias=-.0004;
+scene.add(sun);
+const fill=new THREE.DirectionalLight(0xdfe9ff,.35);fill.position.set(-5,3,-6);scene.add(fill);
+
+const std=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8},o));
+const M={wall:std(0xefebe4,{roughness:.95}),floor:std(0xcbc3b6,{roughness:.85}),
+ iron:std(0x1e2023,{metalness:.55,roughness:.45}),alu:std(0xbcc1c7,{metalness:.85,roughness:.28}),
+ dark:std(0x2a2c2f,{metalness:.6,roughness:.4}),steel:std(0x9a9ea3,{metalness:.9,roughness:.25}),galv:std(0xc4c8cc,{metalness:.7,roughness:.4}),ceil:std(0xf4f2ee,{roughness:.95}),inner:std(0xf1efea,{roughness:.9,side:THREE.DoubleSide}),under:std(0xd8d2c8,{roughness:.9}),step:std(0xd9cfc0,{roughness:.6}),
+ glass:new THREE.MeshPhysicalMaterial({color:0xcfe6e2,metalness:0,roughness:.05,transparent:true,opacity:.28,depthWrite:false,side:THREE.DoubleSide,clearcoat:1})};
+
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(40,40),M.floor);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+
+function grainTex(base){
+  const c=document.createElement('canvas');c.width=256;c.height=1024;const g=c.getContext('2d');
+  g.fillStyle=base;g.fillRect(0,0,256,1024);
+  for(let i=0;i<90;i++){const x=Math.random()*256,a=Math.random()*.12+.03;g.strokeStyle=`rgba(70,40,15,${a})`;g.lineWidth=Math.random()*2+.4;g.beginPath();
+    for(let y=0;y<=1024;y+=16)g.lineTo(x+Math.sin(y/90+i)*6+Math.sin(y/23)*1.5,y);g.stroke();}
+  const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;return t;
+}
+const finCache={};
+function finMats(k){
+  if(finCache[k])return finCache[k];
+  const f=FIN[k];const face=std(f.c,{roughness:.55,map:f.g?grainTex(f.c):null});if(f.g)face.color.set(0xffffff);
+  const edge=std(f.e,{roughness:.5});
+  return finCache[k]={face,edge,arr:[edge,edge,edge,edge,face,face]};
+}
+
+const T=.12;let WH=2.75;
+const slotW=(id,w)=>id==='mel'?Math.max(2.6,w*2+.8):Math.max(3,(w+.14)*3+.5);
+function box(w,h,d,m,x,y,z,p){if(w<=0||h<=0||d<=0)return;const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;p.add(b);return b}
+function cyl(r,h,m,x,y,z,p,rx){const c=new THREE.Mesh(new THREE.CylinderGeometry(r,r,h,24),m);c.position.set(x,y,z);if(rx)c.rotation.x=Math.PI/2;c.castShadow=true;p.add(c);return c}
+function sides(id,W,O){const d=(slotW(id,W)-W)/2;return [O.L??d,O.R??d]}
+function wall(g,W,H,L,R){
+  box(L,WH,T,M.wall,-(W+L)/2,WH/2,0,g);box(R,WH,T,M.wall,(W+R)/2,WH/2,0,g);
+  box(W,WH-H,T,M.wall,0,H+(WH-H)/2,0,g);
+}
+function wallGuide(g,x,z){box(.06,.012,z-T/2+.03,M.dark,x,.006,T/2+(z-T/2+.03)/2-.002,g);box(.06,.05,.012,M.dark,x,.03,z+.035,g);box(.06,.05,.012,M.dark,x,.03,T/2+.006,g)}
+function stairs(g,W){for(let i=0;i<12;i++)box(W,(i+1)*.18,.28,M.step,0,(i+1)*.09,-T/2-.14-i*.28,g)}
+function hit(o,id){o.traverse(m=>m.userData.door=id)}
+
+function buildMel(W,H,O={}){
+  const g=new THREE.Group(),fm=finMats(S.fin),j=.03,f=.07,[L,R]=sides('mel',W,O);
+  wall(g,W,H,L,R);
+  box(j,H,T+.004,fm.edge,-W/2+j/2,H/2,0,g);box(j,H,T+.004,fm.edge,W/2-j/2,H/2,0,g);box(W,j,T+.004,fm.edge,0,H-j/2,0,g);
+  for(const s of [1,-1]){const z=s*(T/2+.007);
+    box(f,H+f-.01,.014,fm.face,-W/2-f/2+.01,(H+f-.01)/2,z,g);box(f,H+f-.01,.014,fm.face,W/2+f/2-.01,(H+f-.01)/2,z,g);
+    box(W+2*f-.02,f,.014,fm.face,0,H+f/2-.01,z,g);}
+  const lw=(W-2*j-.009)/2,lh=H-j-.012,zl=T/2-.03,pv=[];
+  for(const sd of [-1,1]){const piv=new THREE.Group();piv.position.set(sd*(W/2-j-.002),.01,zl);g.add(piv);pv.push([piv,sd]);
+    const leaf=new THREE.Mesh(new THREE.BoxGeometry(lw,lh,.04),fm.arr);leaf.position.set(-sd*lw/2,lh/2,0);leaf.castShadow=leaf.receiveShadow=true;piv.add(leaf);
+    [.25,lh/2,lh-.25].forEach(y=>box(.012,.1,.03,M.steel,sd*.002,y,0,piv));
+    cyl(.011,.012,M.dark,-sd*.07,H-j-.001,zl,g);}
+  const iz=-T/2,D=S.fondo,Hf=Math.max(H,S.hb+.1),Hb=S.hb,im=M.inner;
+  const sh=new THREE.Shape();sh.moveTo(0,0);sh.lineTo(D,0);sh.lineTo(D,Hb);sh.lineTo(0,Hf);sh.closePath();
+  const sg=new THREE.ExtrudeGeometry(sh,{depth:.03,bevelEnabled:false});
+  for(const sd of [-1,1]){const m=new THREE.Mesh(sg,im);m.rotation.y=Math.PI/2;m.position.set(sd*(W/2+.015)-.015,0,iz);m.castShadow=m.receiveShadow=true;g.add(m);}
+  box(W+.06,Hb,.03,im,0,Hb/2,iz-D-.015,g);
+  const SL=Math.hypot(D,Hf-Hb),sl=box(W+.06,.03,SL,M.under,0,(Hf+Hb)/2+.015,iz-D/2,g);sl.rotation.x=-Math.atan2(Hf-Hb,D);
+  g.userData.apply=t=>pv.forEach(([p,sd])=>p.rotation.y=sd*t*1.45);
+  hit(g,'mel');return g;
+}
+function ceiling(g,L,W,R,z,slot){
+  const SW=L+W+R,cx=(R-L)/2,D=1.8,mk=(d,cz)=>{const p=new THREE.Mesh(new THREE.PlaneGeometry(SW,d),M.ceil);p.rotation.x=Math.PI/2;p.position.set(cx,WH,cz);p.receiveShadow=true;g.add(p)};
+  if(!slot){mk(D,D/2-T/2);return}
+  const a=z-.02,b=z+.02;mk(a+T/2,(a-T/2)/2);mk(D-T/2-b,(b+D-T/2)/2);
+}
+function buildFe(W,H,O={}){
+  const g=new THREE.Group(),lw=W+.14,p=.045,z=T/2+.05,emb=S.rail==='emb',[L,R]=sides('fe',W,O),d=O.dir??1;
+  wall(g,W,H,L,R);ceiling(g,L,W,R,z,emb);if(O.stairs)stairs(g,W);
+  const lh=emb?WH-.024:WH-.087;
+  const lf=new THREE.Group();lf.position.set(0,.012,z);g.add(lf);
+  box(p,lh,.04,M.iron,-lw/2+p/2,lh/2,0,lf);box(p,lh,.04,M.iron,lw/2-p/2,lh/2,0,lf);
+  box(lw,p,.04,M.iron,0,p/2,0,lf);box(lw,p,.04,M.iron,0,lh-p/2,0,lf);
+  [1/4,2/4,3/4].forEach(k=>box(lw-2*p,.025,.03,M.iron,0,lh*k,0,lf));box(.025,lh-2*p,.03,M.iron,0,lh/2,0,lf);
+  const gl=new THREE.Mesh(new THREE.BoxGeometry(lw-2*p,lh-2*p,.008),M.glass);gl.position.set(0,lh/2,0);lf.add(gl);
+  const hx=-d*(lw/2-.09);cyl(.014,.5,M.dark,hx,1.05,.075,lf);box(.012,.012,.055,M.dark,hx,1.25,.045,lf);box(.012,.012,.055,M.dark,hx,.85,.045,lf);
+  const len=lw*2+.1,cx=d*(lw/2-.04);
+  if(emb){box(len,.07,.06,M.galv,cx,WH+.035,z,g);box(len,.004,.02,M.dark,cx,WH+.002,z,g);
+    for(const x of [-lw/2+.15,lw/2-.15])box(.012,.06,.012,M.steel,x,lh+.02,0,lf);}
+  else{box(len,.045,.045,M.galv,cx,WH-.0225,z,g);box(len,.003,.014,M.dark,cx,WH-.046,z,g);
+    for(const x of [-lw/2+.15,lw/2-.15]){box(.012,.05,.012,M.steel,x,lh+.02,0,lf);box(.05,.006,.03,M.steel,x,lh+.003,0,lf);}}
+  hit(g,'fe');g.userData.apply=t=>lf.position.x=d*t*(lw-.08);return g;
+}
+function buildAl(W,H,O={}){
+  const g=new THREE.Group(),lw=W+.1,lh=H+.03,p=.06,z=T/2+.05,[L,R]=sides('al',W,O),d=O.dir??1;
+  wall(g,W,H,L,R);if(O.stairs)stairs(g,W);
+  const lf=new THREE.Group();lf.position.set(0,.016,z);g.add(lf);
+  box(p,lh,.045,M.alu,-lw/2+p/2,lh/2,0,lf);box(p,lh,.045,M.alu,lw/2-p/2,lh/2,0,lf);
+  box(lw,p+.02,.045,M.alu,0,(p+.02)/2,0,lf);box(lw,p,.045,M.alu,0,lh-p/2,0,lf);
+  const gl=new THREE.Mesh(new THREE.BoxGeometry(lw-2*p,lh-2*p-.02,.008),M.glass);gl.position.set(0,lh/2+.01,0);lf.add(gl);
+  box(.022,.7,.012,M.dark,-d*(lw/2-p/2),1.05,.027,lf);
+  const len=lw*2+.12,cx=d*(lw/2-.03);
+  box(len,.075,.075,M.alu,cx,lh+.05,z,g);if(S.floor)box(len,.012,.06,M.alu,cx,.006,z,g);else wallGuide(g,d*(W/2+.06),z);
+  hit(g,'al');g.userData.apply=t=>lf.position.x=d*t*(lw-.07);return g;
+}
+const BUILD={mel:buildMel,fe:buildFe,al:buildAl};
+
+let root=new THREE.Group();scene.add(root);let built={};
+function casaLayout(){
+  const sl=S.slide,Wd=S.size[sl].w,lw=Wd+(sl==='fe'?.14:.1),Wm=S.size.mel.w,d=S.dir==='izq'?-1:1;
+  const L0=d<0?lw+.35:.5,sep=S.sep,R0=.6,tot=L0+Wd+sep+Wm+R0;
+  const over=d>0?Math.max(0,(lw-.08+lw/2)-(Wd/2+sep-.07)):0;
+  return {sl,Wd,Wm,d,L0,sep,R0,tot,over};
+}
+function rebuild(){
+  scene.remove(root);root.traverse(o=>{if(o.geometry)o.geometry.dispose()});root=new THREE.Group();scene.add(root);built={};
+  const hasFe=S.casa?S.slide==='fe':(S.all||S.sel==='fe');WH=hasFe?Math.max(2.3,S.size.fe.h+(S.rail==='emb'?.024:.087)):2.75;
+  if(S.casa){
+    const c=casaLayout(),x0=-c.tot/2;
+    const gs=BUILD[c.sl](c.Wd,S.size[c.sl].h,{L:c.L0,R:c.sep,dir:c.d,stairs:1});gs.position.x=x0+c.L0+c.Wd/2;
+    const gm=buildMel(c.Wm,S.size.mel.h,{L:0,R:c.R0});gm.position.x=x0+c.L0+c.Wd+c.sep+c.Wm/2;
+    if(c.sl==='fe')ceiling(gm,0,c.Wm,c.R0,0,false);root.add(gs,gm);built[c.sl]=gs;built.mel=gm;
+    for(const id in built)built[id].userData.apply(S.cur[id]);return;
+  }
+  const ids=S.all?DOORS.map(d=>d.id):[S.sel];
+  const widths=ids.map(id=>slotW(id,S.size[id].w));
+  let x=-widths.reduce((a,b)=>a+b,0)/2;
+  ids.forEach((id,i)=>{const g=BUILD[id](S.size[id].w,S.size[id].h);g.position.x=x+widths[i]/2;x+=widths[i];root.add(g);built[id]=g;g.userData.apply(S.cur[id]);});
+}
+
+const VIEWS={front:[0,1.3,4.4],tq:[2.6,1.7,3.7],side:[4.4,1.5,.9],back:[-1.6,1.6,-4.2]};
+let fly=null;
+function view(v){const big=S.all||S.casa,k=S.all?2.3:S.casa?1.75:1,p=VIEWS[v];fly={to:new THREE.Vector3(p[0]*k,p[1]*(big?1.2:1),p[2]*k),tgt:new THREE.Vector3(0,1.2,0)}}
+
+function ui(){
+  document.querySelectorAll('.it').forEach(b=>{const id=b.dataset.id;b.setAttribute('aria-pressed',!S.all&&id===S.sel);b.hidden=S.casa&&id!=='mel'&&id!==S.slide;});
+  document.querySelectorAll('#mode button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.m==='casa')===S.casa));
+  $('casaBox').hidden=!S.casa;$('all').hidden=S.casa;$('totAll').hidden=S.casa;
+  document.querySelectorAll('#slide button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.slide));
+  document.querySelectorAll('#dir button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.dir));
+  $('sep').value=S.sep;$('sepo').textContent=fmt(S.sep)+' cm';
+  $('combo').textContent=(S.slide==='fe'?'1.800,00 €':'2.050,00 €');
+  if(S.casa){const c=casaLayout();$('warn').hidden=!c.over;$('warn').textContent='La corredera abierta queda delante de la puerta de melamina (unos '+fmt(c.over)+' cm). Están enclavadas: el hueco solo se abre con la corredera cerrada, y al revés.';}
+  $('all').setAttribute('aria-pressed',S.all);$('all').textContent=S.all?'Ver solo la seleccionada':'Ver las tres juntas';
+  const z=S.size[S.sel],d=DOORS.find(d=>d.id===S.sel);
+  $('cfgT').textContent='Medidas · '+d.n.toLowerCase();
+  $('w').value=z.w;$('h').value=z.h;$('wo').textContent=fmt(z.w)+' cm';$('ho').textContent=fmt(z.h)+' cm';
+  $('dim').textContent=S.casa?'Corredera '+fmt(S.size[S.slide].w)+' × '+fmt(S.size[S.slide].h)+' · Hueco '+fmt(S.size.mel.w)+' × '+fmt(S.size.mel.h)+' cm':fmt(z.w)+' × '+fmt(z.h)+' cm (hueco)';
+  $('finBox').hidden=S.sel!=='mel';$('guideBox').hidden=S.sel!=='al';$('railBox').hidden=S.sel!=='fe';
+  document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===S.rail));
+  $('rnote').textContent=S.rail==='vista'?'Perfil de acero en C atornillado al techo; las ruedas corren dentro. Es el que entra en el presupuesto.':'El riel queda dentro del techo y solo se ve una ranura. Opción alternativa: pedir precio a Carlos.';
+  document.querySelectorAll('#guide button').forEach(b=>b.setAttribute('aria-pressed',(b.dataset.g==='1')===S.floor));
+  $('gnote').textContent=S.floor?'Riel inferior visible a lo largo del recorrido de la hoja.':'La hoja cuelga del riel superior; solo queda una pequeña guía antivuelco fijada a la pared, junto al hueco (mira la vista lateral).';
+  $('fondo').value=S.fondo;$('fo').textContent=fmt(S.fondo)+' cm';$('hb').value=S.hb;$('hbo').textContent=fmt(S.hb)+' cm';
+  document.querySelectorAll('#fin button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===S.fin));
+  $('toggle2').hidden=!S.casa;$('toggle2').textContent=S.open.mel?'Cerrar hueco':'Abrir hueco';
+  $('toggle').textContent=S.casa?(S.open[S.slide]?'Cerrar corredera':'Abrir corredera'):S.all?(Object.values(S.open).some(v=>v)?'Cerrar todas':'Abrir todas'):(S.open[S.sel]?'Cerrar':'Abrir');
+}
+
+$('list').addEventListener('click',e=>{const b=e.target.closest('.it');if(!b)return;const was=S.all;S.sel=b.dataset.id;if(S.casa){if(S.sel!=='mel')S.slide=S.sel;}else S.all=false;rebuild();ui();if(was)view('tq');});
+$('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const q in S.open){S.open[q]=0;S.cur[q]=0}pend=null;S.casa=b.dataset.m==='casa';S.all=false;if(S.casa&&S.sel!=='mel')S.sel=S.slide;rebuild();ui();view(S.casa?'front':'tq');});
+$('slide').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;for(const q in S.open){S.open[q]=0;S.cur[q]=0}pend=null;S.slide=b.dataset.s;if(S.sel!=='mel')S.sel=S.slide;rebuild();ui();});
+$('dir').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.dir=b.dataset.d;for(const k in S.open){S.open[k]=0;S.cur[k]=0}pend=null;rebuild();ui();});
+$('sep').addEventListener('input',e=>{S.sep=+e.target.value;rebuild();ui();});
+$('all').addEventListener('click',()=>{S.all=!S.all;rebuild();ui();view(S.all?'front':'tq');});
+let pend=null,tt=0;
+function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,2600)}
+function blocker(id){if(!S.casa)return null;const c=casaLayout();if(!c.over)return null;return id==='mel'?S.slide:id===S.slide?'mel':null}
+function req(id){
+  if(S.open[id]){S.open[id]=0;if(pend===id)pend=null;ui();return}
+  const b=blocker(id);
+  if(b&&(S.open[b]||S.cur[b]>.01)){S.open[b]=0;pend=id;toast(id==='mel'?'Primero se cierra la corredera…':'Primero se cierra la puerta de melamina…');ui();return}
+  S.open[id]=1;ui();
+}
+$('toggle2').addEventListener('click',()=>req('mel'));
+$('toggle').addEventListener('click',()=>{
+  if(S.casa){req(S.slide);return}
+  if(S.all){const ks=Object.keys(built),o=ks.some(k=>S.open[k])?0:1;ks.forEach(k=>S.open[k]=o);}
+  else S.open[S.sel]=S.open[S.sel]?0:1;ui();});
+$('spin').addEventListener('click',e=>{ctl.autoRotate=!ctl.autoRotate;e.currentTarget.setAttribute('aria-pressed',ctl.autoRotate)});
+document.querySelectorAll('[data-v]').forEach(b=>b.addEventListener('click',()=>view(b.dataset.v)));
+for(const k of ['w','h'])$(k).addEventListener('input',e=>{S.size[S.sel][k]=+e.target.value;rebuild();ui();});
+$('fin').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.fin=b.dataset.f;rebuild();ui();});
+for(const k of ['fondo','hb'])$(k).addEventListener('input',e=>{S[k]=+e.target.value;rebuild();ui();});
+$('rail').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.rail=b.dataset.r;rebuild();ui();});
+$('guide').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.floor=b.dataset.g==='1';rebuild();ui();});
+$('reset').addEventListener('click',()=>{const d=DOORS.find(d=>d.id===S.sel);S.size[S.sel]={w:d.w,h:d.h};rebuild();ui();});
+
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let down=null;
+R.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY];fly=null});
+R.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  const r=R.domElement.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ptr,cam);const h=ray.intersectObjects(root.children,true).find(i=>i.object.material!==M.wall);
+  if(h&&h.object.userData.door){const id=h.object.userData.door;if(!S.all)S.sel=id;req(id);}
+});
+ctl.addEventListener('start',()=>fly=null);
+
+const ro=new ResizeObserver(()=>{const w=fig.clientWidth,h=fig.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();});ro.observe(fig);
+
+cam.position.set(0,1.56,7.7);ctl.target.set(0,1.2,0);
+rebuild();ui();
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+(function loop(){
+  requestAnimationFrame(loop);
+  for(const id in built){const c=S.cur[id],t=S.open[id];if(Math.abs(t-c)>.001){S.cur[id]=still?t:c+(t-c)*.07;built[id].userData.apply(S.cur[id]);}}
+  if(pend){const b=blocker(pend);if(!b||S.cur[b]<.01){S.open[pend]=1;pend=null;ui();}}
+  if(fly){cam.position.lerp(fly.to,still?1:.08);ctl.target.lerp(fly.tgt,still?1:.08);if(cam.position.distanceTo(fly.to)<.01)fly=null;}
+  ctl.update();R.render(scene,cam);
+})();
+}
+}
+</script>
+</body>
+</html>
